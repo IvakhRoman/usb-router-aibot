@@ -60,6 +60,39 @@ def restart_bot():
     time.sleep(3)
 
 
+def _is_nginx_running():
+    for pid in os.listdir("/proc"):
+        if pid.isdigit():
+            try:
+                c = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\x00", b" ").decode("utf-8", "ignore")
+                comm_p = f"/proc/{pid}/comm"
+                comm = open(comm_p, "r", encoding="utf-8", errors="ignore").read().strip() if os.path.exists(comm_p) else ""
+                if "nginx" in f"{c} {comm}".lower():
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def check_nginx_health():
+    installed = any(os.path.exists(p) for p in ("/opt/etc/init.d/S80nginx", "/opt/sbin/nginx", "/usr/sbin/nginx"))
+    if _is_nginx_running():
+        return "OK", ""
+    if not installed:
+        return "N/A", ""
+    try:
+        if os.access("/opt/etc/init.d/S80nginx", os.X_OK):
+            subprocess.run(["/opt/etc/init.d/S80nginx", "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        elif os.access("/opt/sbin/nginx", os.X_OK):
+            subprocess.run(["/opt/sbin/nginx"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        time.sleep(2)
+    except Exception:
+        pass
+    if _is_nginx_running():
+        return "HEALED", ""
+    return "DOWN", "Процесс Nginx остановлен и не удалось перезапустить его автоматически."
+
+
 def check_swap_health():
     try:
         mem = {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open("/proc/meminfo") if len(l.split()) >= 2}
@@ -77,10 +110,10 @@ def check_swap_health():
         return "swap=ERR", ""
 
 
-def notify_swap_warn(msg):
+def notify_patrol_warn(tag, msg):
     if not msg:
         return
-    flag = os.path.join(BASE_DIR, ".swap_warn_ts")
+    flag = os.path.join(BASE_DIR, f".{tag}_warn_ts")
     now = time.time()
     try:
         if os.path.isfile(flag) and (now - float(open(flag).read().strip() or 0)) < 21600:
@@ -94,7 +127,7 @@ def notify_swap_warn(msg):
         if vc_key:
             req = urllib.request.Request(
                 f"{vc_url}/api/bot/send_to_user/{uid}",
-                data=f"⚠️ **Патруль памяти:** {msg}".encode("utf-8"),
+                data=f"⚠️ **Патруль роутера:** {msg}".encode("utf-8"),
                 headers={"x-api-key": vc_key, "content-type": "text/markdown"},
                 method="POST",
             )
@@ -105,12 +138,14 @@ def notify_swap_warn(msg):
 
 def main():
     if check_http("http://127.0.0.1:8096/"):
+        ng, ng_warn = check_nginx_health()
         vc = "OK" if check_http("http://127.0.0.1:3000/") else "DOWN"
         ts = "OK" if check_http("http://127.0.0.1:8090/") else "DOWN"
         sw_info, sw_warn = check_swap_health()
-        prefix = "WARN_SWAP" if sw_warn else "OK"
-        log_msg(f"{prefix}: bot:8096=UP, vocechat:3000={vc}, torrserver:8090={ts}, {sw_info}")
-        notify_swap_warn(sw_warn)
+        prefix = "WARN" if (ng_warn or sw_warn) else "OK"
+        log_msg(f"{prefix}: bot:8096=UP, nginx={ng}, vocechat:3000={vc}, torrserver:8090={ts}, {sw_info}")
+        notify_patrol_warn("nginx", ng_warn)
+        notify_patrol_warn("swap", sw_warn)
         return
 
     log_msg("WARN: bot:8096 не отвечает, запускаю восстановление...")
@@ -135,7 +170,6 @@ def main():
             return
 
     log_msg("ERROR: не удалось поднять router_bot.py")
-
 
 if __name__ == "__main__":
     main()
