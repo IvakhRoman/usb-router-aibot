@@ -65,8 +65,10 @@ def get_status():
         if pid.isdigit():
             try:
                 c = open(f"/proc/{pid}/cmdline", "rb").read().replace(b"\x00", b" ").decode("utf-8", "ignore")
+                comm = open(f"/proc/{pid}/comm", "r", encoding="utf-8", errors="ignore").read().strip() if os.path.exists(f"/proc/{pid}/comm") else ""
+                full_proc = f"{c} {comm}".lower()
                 for k in apps:
-                    if k in c:
+                    if k.lower() in full_proc:
                         found[k].append(pid)
             except Exception:
                 pass
