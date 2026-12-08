@@ -1,14 +1,31 @@
-# ASSISTbot — Универсальный самоэволюционирующий ИИ-ассистент для роутеров с USB/SSD
+# ASSISTbot — Универсальный стек ИИ-ассистента для роутеров с USB/SSD
 
-Автономный Python-бот для любых роутеров с подключённым внешним накопителем (USB-флешка / SSD) и средой **Entware** или **OpenWrt** (ASUSWRT, Keenetic и др.). Автоматически определяет путь к папке на накопителе, контролирует системные службы, оптимизирует сеть, управляет медиасервером **TorrServer** (`8090`), файловым менеджером **FileBrowser** (`8095`) и общается через **VoceChat** (`3000`) и **OpenRouter API**.
+Полный автономный комплект для любого роутера с подключённым внешним накопителем (формат `ext4`) и средой **Entware** или **OpenWrt** (`aarch64` / `armv7`).
 
-## Быстрая установка на любой роутер с USB/SSD
+## Вариант 1: Установка полного стека одной командой (ASSISTbot + VoceChat + TorrServer + FileBrowser)
 
-1. Подключите внешний накопитель к роутеру и установите **Entware** (или используйте прошивку **OpenWrt**).
-2. Клонируйте репозиторий в любую папку на накопителе (например, `/tmp/mnt/sda1/aibot` или `/opt/aibot`):
+Подходит для роутеров с настроенным Entware/OpenWrt «с нуля». Скрипт сам определит подключённый USB/SSD, установит зависимости, загрузит чистые бинарники всех служб без личных данных и настроит автозапуск:
 
-       git clone https://github.com/IvakhRoman/usb-router-aibot.git /путь_к_usb/aibot
+```sh
+opkg update && opkg install git-http ca-certificates; USB_DIR=$(awk '$2 ~ /^\/(tmp\/)?mnt\// {print $2; exit}' /proc/mounts); [ -z "$USB_DIR" ] && USB_DIR="/opt"; git clone [https://github.com/IvakhRoman/usb-router-aibot.git](https://github.com/IvakhRoman/usb-router-aibot.git) "$USB_DIR/aibot" && sh "$USB_DIR/aibot/setup_full.sh"
 
-3. Запустите универсальный установщик — он сам поставит пакеты Python/Git, создаст `config.json`, пропишет автозапуск и запустит бота:
+cat << 'EOF' > /tmp/usb-router-aibot/README.md
+# ASSISTbot — Универсальный стек ИИ-ассистента для роутеров с USB/SSD
 
-       sh /путь_к_usb/aibot/setup.sh
+Полный автономный комплект для любого роутера с подключённым внешним накопителем (формат `ext4`) и средой **Entware** или **OpenWrt** (`aarch64` / `armv7`).
+
+## Вариант 1: Установка полного стека одной командой (ASSISTbot + VoceChat + TorrServer + FileBrowser)
+
+Подходит для роутеров с настроенным Entware/OpenWrt «с нуля». Скрипт сам определит подключённый USB/SSD, установит зависимости, загрузит чистые бинарники всех служб без личных данных и настроит автозапуск:
+
+    opkg update && opkg install git-http ca-certificates; USB_DIR=$(awk '$2 ~ /^\/(tmp\/)?mnt\// {print $2; exit}' /proc/mounts); [ -z "$USB_DIR" ] && USB_DIR="/opt"; git clone https://github.com/IvakhRoman/usb-router-aibot.git "$USB_DIR/aibot" && sh "$USB_DIR/aibot/setup_full.sh"
+
+После установки на роутере поднимаются сервисы:
+* **VoceChat** — порт `3000` (веб-чат и API для бота)
+* **TorrServer** — порт `8090` (стриминг торрентов для ТВ)
+* **FileBrowser** — порт `8095` (веб-менеджер файлов SSD, начальный вход `admin` / `admin12345`)
+* **ASSISTbot** — фоновый самоэволюционирующий ИИ-ассистент и системный монитор
+
+## Вариант 2: Установка только ASSISTbot (если VoceChat уже установлен)
+
+    opkg update && opkg install git-http ca-certificates; USB_DIR=$(awk '$2 ~ /^\/(tmp\/)?mnt\// {print $2; exit}' /proc/mounts); [ -z "$USB_DIR" ] && USB_DIR="/opt"; git clone https://github.com/IvakhRoman/usb-router-aibot.git "$USB_DIR/aibot" && sh "$USB_DIR/aibot/setup.sh"
