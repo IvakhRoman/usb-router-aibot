@@ -1,0 +1,6 @@
+{
+  "openrouter_api_key": "sk-or-v1-ВАШ_КЛЮЧ",
+  "vocechat_url": "http://127.0.0.1:3000",
+  "vocechat_api_key": "ВАШ_ТОКЕН_БОТА_VOCECHAT",
+  "model": "google/gemini-2.5-flash"
+}

@@ -1,0 +1,16 @@
+config.json
+*cfg*.json
+*.db
+*.bak*
+*.last_good
+*.tmp
+*.log
+__pycache__/
+logs/
+vault/
+backups/
+history.json
+memory.json
+last_search.json
+voce_notify.json
+or_models_cache.json
