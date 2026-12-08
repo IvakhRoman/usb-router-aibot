@@ -172,6 +172,48 @@ def check_torrserver_health():
     return "DOWN", "TorrServer (порт 8090) не отвечает и не удалось перезапустить его автоматически."
 
 
+def check_filebrowser_health():
+    if check_http("http://127.0.0.1:8095/"):
+        return "OK", ""
+    ssd_dir = os.path.dirname(os.path.abspath(BASE_DIR))
+    fb_dir = os.path.join(ssd_dir, "filebrowser")
+    bins = [
+        os.path.join(fb_dir, "filebrowser"),
+        "/opt/bin/filebrowser",
+        "/opt/sbin/filebrowser",
+    ]
+    bin_path = next((b for b in bins if os.path.isfile(b) and os.access(b, os.X_OK)), "")
+    init_scripts = sorted(glob.glob("/opt/etc/init.d/*filebrowser*"))
+    stack_sh = os.path.join(ssd_dir, "start_stack.sh")
+    if not bin_path and not init_scripts and not os.path.isfile(stack_sh):
+        return "N/A", ""
+    try:
+        subprocess.run(["pkill", "-f", "filebrowser"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1)
+        if bin_path:
+            run_dir = os.path.dirname(bin_path)
+            db_path = os.path.join(run_dir, "filebrowser.db")
+            cmd = [bin_path, "-d", db_path] if os.path.isfile(db_path) else [bin_path, "-a", "0.0.0.0", "-p", "8095", "-r", ssd_dir]
+            subprocess.Popen(
+                cmd,
+                cwd=run_dir,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        elif init_scripts:
+            subprocess.run([init_scripts[0], "start"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        elif os.path.isfile(stack_sh):
+            subprocess.run(["/bin/sh", stack_sh], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        time.sleep(3)
+    except Exception:
+        pass
+    if check_http("http://127.0.0.1:8095/"):
+        return "HEALED", ""
+    return "DOWN", "FileBrowser (порт 8095) не отвечает и не удалось перезапустить его автоматически."
+
+
 def check_swap_health():
     try:
         mem = {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open("/proc/meminfo") if len(l.split()) >= 2}
@@ -220,17 +262,19 @@ def main():
         ng, ng_warn = check_nginx_health()
         vc, vc_warn = check_vocechat_health()
         ts, ts_warn = check_torrserver_health()
+        fb, fb_warn = check_filebrowser_health()
         sw_info, sw_warn = check_swap_health()
-        if any((ng_warn, vc_warn, ts_warn, sw_warn)):
+        if any((ng_warn, vc_warn, ts_warn, fb_warn, sw_warn)):
             prefix = "WARN"
-        elif "HEALED" in (ng, vc, ts):
+        elif "HEALED" in (ng, vc, ts, fb):
             prefix = "HEALED"
         else:
             prefix = "OK"
-        log_msg(f"{prefix}: bot:8096=UP, nginx={ng}, vocechat:3000={vc}, torrserver:8090={ts}, {sw_info}")
+        log_msg(f"{prefix}: bot:8096=UP, nginx={ng}, vocechat:3000={vc}, torrserver:8090={ts}, filebrowser:8095={fb}, {sw_info}")
         notify_patrol_warn("nginx", ng_warn)
         notify_patrol_warn("vocechat", vc_warn)
         notify_patrol_warn("torrserver", ts_warn)
+        notify_patrol_warn("filebrowser", fb_warn)
         notify_patrol_warn("swap", sw_warn)
         return
 
