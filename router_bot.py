@@ -50,6 +50,13 @@ def get_status():
     res.append(f"**Аптайм:** {int(up//86400)}д {int((up%86400)//3600)}ч {int((up%3600)//60)}м")
     mem = {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open("/proc/meminfo") if len(l.split()) >= 2}
     res.append(f"**ОЗУ:** доступно {mem.get('MemAvailable', mem.get('MemFree', 0))/1024:.0f} МБ из {mem.get('MemTotal', 0)/1024:.0f} МБ")
+    sw_tot = mem.get("SwapTotal", 0) / 1024
+    sw_free = mem.get("SwapFree", 0) / 1024
+    if sw_tot > 0:
+        sw_used = max(0.0, sw_tot - sw_free)
+        res.append(f"**Swap:** занято {sw_used:.0f} МБ из {sw_tot:.0f} МБ ({sw_used * 100 / sw_tot:.0f}%)")
+    else:
+        res.append("**Swap:** отключён")
     st = os.statvfs(f"{_SSD_DIR}")
     res.append(f"**SSD:** свободно {(st.f_bavail*st.f_frsize)/(1024**3):.1f} ГБ из {(st.f_blocks*st.f_frsize)/(1024**3):.1f} ГБ")
     apps = {"nginx": "Nginx", "vocechat-server": "VoceChat", "filebrowser": "FileBrowser", "TorrServer": "TorrServer", "router_bot.py": "ASSISTbot"}

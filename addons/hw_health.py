@@ -29,13 +29,17 @@ def handle(text, cfg=None):
         except Exception:
             pass
 
-    mem_tot = mem_avail = 0
+    mem_tot = mem_avail = sw_tot = sw_avail = 0
     try:
         for line in open("/proc/meminfo"):
             if line.startswith("MemTotal:"):
                 mem_tot = int(line.split()[1]) // 1024
             elif line.startswith("MemAvailable:"):
                 mem_avail = int(line.split()[1]) // 1024
+            elif line.startswith("SwapTotal:"):
+                sw_tot = int(line.split()[1]) // 1024
+            elif line.startswith("SwapFree:"):
+                sw_avail = int(line.split()[1]) // 1024
     except Exception:
         pass
 
@@ -49,6 +53,11 @@ def handle(text, cfg=None):
         f"- **Температура:** {', '.join(temps) if temps else 'датчики недоступны'}",
         f"- **Нагрузка CPU (1/5/15 мин):** `{' / '.join(load)}`",
         f"- **ОЗУ свободно:** `{mem_avail} МБ` из `{mem_tot} МБ`",
+        (
+            f"- **Swap занято:** `{max(0, sw_tot - sw_avail)} МБ` из `{sw_tot} МБ` (`{round(max(0, sw_tot - sw_avail) * 100 / sw_tot)}%`)"
+            if sw_tot > 0
+            else "- **Swap:** отключён"
+        ),
         f"- **SSD `/tmp/mnt/TORRENT`:** свободно `{free_gb:.1f} ГБ` из `{tot_gb:.1f} ГБ`",
     ]
     return "\n".join(lines)
