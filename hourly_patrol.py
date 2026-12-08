@@ -138,13 +138,13 @@ def check_torrserver_health():
     if check_http("http://127.0.0.1:8090/"):
         return "OK", ""
     ssd_dir = os.path.dirname(os.path.abspath(BASE_DIR))
-    bins = [
-        os.path.join(ssd_dir, "torrserver", "TorrServer"),
-        os.path.join(ssd_dir, "torrserver", "torrserver"),
-        "/opt/bin/TorrServer",
-        "/opt/bin/torrserver",
-    ]
-    bin_path = next((b for b in bins if os.path.isfile(b) and os.access(b, os.X_OK)), "")
+    bins = (
+        glob.glob(os.path.join(ssd_dir, "torrserver", "*[Tt]orr[Ss]erver*"))
+        + glob.glob(os.path.join(ssd_dir, "*[Tt]orr[Ss]erver*"))
+        + glob.glob("/opt/bin/*[Tt]orr[Ss]erver*")
+        + glob.glob("/opt/sbin/*[Tt]orr[Ss]erver*")
+    )
+    bin_path = next((b for b in sorted(bins) if os.path.isfile(b) and os.access(b, os.X_OK)), "")
     init_scripts = sorted(glob.glob("/opt/etc/init.d/*torrserver*"))
     stack_sh = os.path.join(ssd_dir, "start_stack.sh")
     if not bin_path and not init_scripts and not os.path.isfile(stack_sh):
@@ -296,7 +296,7 @@ def summarize_patrol_24h():
     if not os.path.isfile(log_path):
         return "нет записей"
     try:
-        recent = open(log_path, "r", encoding="utf-8", errors="ignore").read().splitlines()[-24:]
+        recent = open(log_path, "r", encoding="utf-8", errors="ignore").read().splitlines()[-720:]
         ok_cnt = sum(1 for l in recent if " OK:" in l or l.startswith("OK:"))
         heal_cnt = sum(1 for l in recent if "HEALED:" in l or "=HEALED" in l)
         warn_cnt = sum(1 for l in recent if "WARN:" in l or "ERROR:" in l or "ROLLBACK:" in l)
@@ -347,7 +347,7 @@ def send_morning_digest(ng, vc, ts, fb, sw_info, force=False):
             return "⚪ N/A"
         return f"🔴 {st}"
 
-    digest_text = "\n".join([
+    digest_text = chr(10).join([
         f"☀️ **Утренний дайджест роутера ({today_str}):**",
         f"⏱️ **Аптайм:** `{uptime_str}` | **Load:** `{la}`",
         f"🌡️ **CPU:** `{get_cpu_temp()}`",
@@ -378,6 +378,8 @@ def send_morning_digest(ng, vc, ts, fb, sw_info, force=False):
         if not force:
             open(stamp_file, "w", encoding="utf-8").write(today_str)
         log_msg("DIGEST: утренний дайджест отправлен в VoceChat")
+    elif force:
+        print("[WARN] В config.json не найден vocechat_api_key")
 
 
 def main():
