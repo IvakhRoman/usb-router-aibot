@@ -1412,15 +1412,27 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b'OK')
 
     def do_POST(self):
-        print('[WEBHOOK_POST]', self.path, flush=True)
-        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b"ok")
+        import time as _t
+        _t0 = _t.monotonic()
+        _ts = _t.strftime("%Y-%m-%d %H:%M:%S")
+        _status = "200 OK"
+        _size = 0
         try:
-            threading.Thread(target=process_event, args=(json.loads(body.decode("utf-8")),), daemon=True).start()
-        except Exception:
-            pass
+            _size = int(self.headers.get("Content-Length", 0))
+            body = self.rfile.read(_size)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+            try:
+                _data = json.loads(body.decode("utf-8"))
+                threading.Thread(target=process_event, args=(_data,), daemon=True).start()
+            except Exception as _je:
+                _status = f"200 IGNORED ({type(_je).__name__})"
+        except Exception as _e:
+            _status = f"500 ERR ({type(_e).__name__})"
+        finally:
+            _ms = (_t.monotonic() - _t0) * 1000.0
+            print(f"[{_ts}] [WEBHOOK_POST] {self.path} | {_status} | {_size}B | {_ms:.1f}ms", flush=True)
     def log_message(self, format, *args):
         pass
 
