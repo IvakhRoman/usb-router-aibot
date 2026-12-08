@@ -22,7 +22,7 @@ import atexit as _atexit
 _atexit.register(_rotate_patrol_log, 2000)
 
 
-BASE_DIR = "/tmp/mnt/TORRENT/aibot"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BOT_PY = os.path.join(BASE_DIR, "router_bot.py")
 LAST_GOOD = os.path.join(BASE_DIR, "backups", "router_bot.py.last_good")
 BOT_LOG = os.path.join(BASE_DIR, "bot.log")
@@ -60,11 +60,57 @@ def restart_bot():
     time.sleep(3)
 
 
+def check_swap_health():
+    try:
+        mem = {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open("/proc/meminfo") if len(l.split()) >= 2}
+        tot = mem.get("SwapTotal", 0) // 1024
+        free = mem.get("SwapFree", 0) // 1024
+        if tot <= 0:
+            return "swap=OFF", "Файл подкачки (Swap) отключён на роутере (SwapTotal=0)."
+        used = max(0, tot - free)
+        pct = round(used * 100 / tot)
+        info = f"swap={used}/{tot}MB({pct}%)"
+        if pct >= 80:
+            return info, f"Высокая загрузка Swap: занято {used} МБ из {tot} МБ ({pct}%). Проверьте потребление ОЗУ службами."
+        return info, ""
+    except Exception:
+        return "swap=ERR", ""
+
+
+def notify_swap_warn(msg):
+    if not msg:
+        return
+    flag = os.path.join(BASE_DIR, ".swap_warn_ts")
+    now = time.time()
+    try:
+        if os.path.isfile(flag) and (now - float(open(flag).read().strip() or 0)) < 21600:
+            return
+        open(flag, "w").write(str(int(now)))
+        import json
+        cfg = json.load(open(os.path.join(BASE_DIR, "config.json"), encoding="utf-8"))
+        vc_url = cfg.get("vocechat_url", "http://127.0.0.1:3000").rstrip("/")
+        vc_key = cfg.get("vocechat_api_key") or cfg.get("bot_api_key") or ""
+        uid = int(cfg.get("owner_uid") or cfg.get("admin_uid") or 1)
+        if vc_key:
+            req = urllib.request.Request(
+                f"{vc_url}/api/bot/send_to_user/{uid}",
+                data=f"⚠️ **Патруль памяти:** {msg}".encode("utf-8"),
+                headers={"x-api-key": vc_key, "content-type": "text/markdown"},
+                method="POST",
+            )
+            urllib.request.urlopen(req, timeout=5).read()
+    except Exception:
+        pass
+
+
 def main():
     if check_http("http://127.0.0.1:8096/"):
         vc = "OK" if check_http("http://127.0.0.1:3000/") else "DOWN"
         ts = "OK" if check_http("http://127.0.0.1:8090/") else "DOWN"
-        log_msg(f"OK: bot:8096=UP, vocechat:3000={vc}, torrserver:8090={ts}")
+        sw_info, sw_warn = check_swap_health()
+        prefix = "WARN_SWAP" if sw_warn else "OK"
+        log_msg(f"{prefix}: bot:8096=UP, vocechat:3000={vc}, torrserver:8090={ts}, {sw_info}")
+        notify_swap_warn(sw_warn)
         return
 
     log_msg("WARN: bot:8096 не отвечает, запускаю восстановление...")

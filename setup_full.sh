@@ -75,6 +75,34 @@ os.chmod(out_bin, 0o755)
 PYEOF
 }
 
+# 2.5. Автонастройка файла подкачки (Swap) при наличии места на накопителе
+if [ "$(awk 'NR>1 {c++} END {print c+0}' /proc/swaps 2>/dev/null)" -eq 0 ]; then
+    FREE_MB="$(df -m "$SSD_DIR" 2>/dev/null | awk 'NR==2 {print $4+0}')"
+    SWAP_MB=0
+    [ "$FREE_MB" -ge 20480 ] && SWAP_MB=4096
+    [ "$SWAP_MB" -eq 0 ] && [ "$FREE_MB" -ge 10240 ] && SWAP_MB=2048
+    if [ "$SWAP_MB" -gt 0 ]; then
+        echo "[+] Создание файла подкачки ${SWAP_MB} МБ ($SSD_DIR/myswap.swp)..."
+        if [ ! -f "$SSD_DIR/myswap.swp" ]; then
+            dd if=/dev/zero of="$SSD_DIR/myswap.swp" bs=1M count="$SWAP_MB" >/dev/null 2>&1
+            chmod 0600 "$SSD_DIR/myswap.swp"
+            mkswap "$SSD_DIR/myswap.swp" >/dev/null 2>&1
+        fi
+        swapon "$SSD_DIR/myswap.swp" 2>/dev/null && [ -w /proc/sys/vm/swappiness ] && echo 10 > /proc/sys/vm/swappiness
+        if [ -d "/jffs" ] || mkdir -p /jffs/scripts 2>/dev/null; then
+            mkdir -p /jffs/scripts
+            [ -f /jffs/scripts/post-mount ] || printf '#!/bin/sh\n' > /jffs/scripts/post-mount
+            grep -q "myswap.swp" /jffs/scripts/post-mount || printf '\n[ -f "$1/myswap.swp" ] && swapon "$1/myswap.swp" && echo 10 > /proc/sys/vm/swappiness\n' >> /jffs/scripts/post-mount
+            chmod 0755 /jffs/scripts/post-mount
+            if command -v nvram >/dev/null 2>&1 && [ "$(nvram get jffs2_scripts)" != "1" ]; then
+                nvram set jffs2_scripts=1 && nvram commit
+            fi
+        fi
+    else
+        echo "[!] Пропуск создания Swap: на $SSD_DIR свободно ${FREE_MB} МБ (нужно >= 10240 МБ)"
+    fi
+fi
+
 # 3. Установка VoceChat (3000), TorrServer (8090) и FileBrowser (8095)
 echo "[2/5] Загрузка VoceChat, TorrServer и FileBrowser..."
 mkdir -p "$SSD_DIR/vocechat" "$SSD_DIR/torrserver" "$SSD_DIR/filebrowser"
