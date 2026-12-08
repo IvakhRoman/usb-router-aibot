@@ -853,6 +853,15 @@ def _try_local_fastpath(ut, is_admin, cfg):
     if m_srch:
         items = _tool_torrserver({"action": "search", "value": m_srch.group(1).strip(), "allow_english": False}).get("results") or []
         return ("🎬 **Найдено (0 токенов):**\n" + "\n".join(f"{x['num']}. {x['title']} — {x['size']} (сидов: {x['seeds']})" for x in items) + "\n\nНапишите `добавь 1`.") if items else "🔍 С русской озвучкой не найдено."
+    if raw == "?" or low in ("меню", "/menu", "menu", "команды", "помощь", "help"):
+        try:
+            import subprocess as _sp, sys as _sys
+            menu_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts", "build_menu.py")
+            out = _sp.check_output([_sys.executable or "/opt/bin/python3", menu_script], text=True, timeout=5).strip()
+            if out:
+                return out
+        except Exception as e:
+            return f"⚠️ Ошибка формирования меню: {e}"
     if low in ("сколько места", "место на диске", "квота"):
         q = _enforce_growth_quota()
         return f"💾 SSD свободно: **{q.get('ssd_free_gb')} из {q.get('ssd_total_gb')} ГБ** | Бот: **{q.get('aibot_used_gb')} ГБ**"

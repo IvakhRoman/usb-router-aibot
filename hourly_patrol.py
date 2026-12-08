@@ -1,3 +1,5 @@
+import sys
+import re
 import glob
 import datetime, os, py_compile, shutil, subprocess, time, urllib.request
 
@@ -255,6 +257,127 @@ def notify_patrol_warn(tag, msg):
             urllib.request.urlopen(req, timeout=5).read()
     except Exception:
         pass
+
+
+def get_cpu_temp():
+    for path in ("/sys/class/thermal/thermal_zone0/temp", "/sys/devices/virtual/thermal/thermal_zone0/temp"):
+        if os.path.isfile(path):
+            try:
+                val = float(open(path).read().strip())
+                if val > 200:
+                    val /= 1000.0
+                return f"{val:.1f}°C"
+            except Exception:
+                pass
+    if os.path.isfile("/proc/dmu/temperature"):
+        try:
+            txt = open("/proc/dmu/temperature", encoding="utf-8", errors="ignore").read()
+            m = re.search(r"(\d+(?:\.\d+)?)", txt)
+            if m:
+                return f"{m.group(1)}°C"
+        except Exception:
+            pass
+    return "N/A"
+
+
+def get_disk_usage(target_dir):
+    try:
+        st = os.statvfs(target_dir)
+        tot_gb = (st.f_blocks * st.f_frsize) / (1024 ** 3)
+        free_gb = (st.f_bavail * st.f_frsize) / (1024 ** 3)
+        used_pct = round((1.0 - (free_gb / tot_gb)) * 100) if tot_gb > 0 else 0
+        return f"свободно `{free_gb:.1f} ГБ` из `{tot_gb:.1f} ГБ` (занято `{used_pct}%`)"
+    except Exception:
+        return "недоступно"
+
+
+def summarize_patrol_24h():
+    log_path = os.path.join(BASE_DIR, "logs", "patrol.log")
+    if not os.path.isfile(log_path):
+        return "нет записей"
+    try:
+        recent = open(log_path, "r", encoding="utf-8", errors="ignore").read().splitlines()[-24:]
+        ok_cnt = sum(1 for l in recent if " OK:" in l or l.startswith("OK:"))
+        heal_cnt = sum(1 for l in recent if "HEALED:" in l or "=HEALED" in l)
+        warn_cnt = sum(1 for l in recent if "WARN:" in l or "ERROR:" in l or "ROLLBACK:" in l)
+        return f"OK: `{ok_cnt}` | Автолечений: `{heal_cnt}` | Сбоев: `{warn_cnt}`"
+    except Exception:
+        return "ошибка чтения"
+
+
+def send_morning_digest(ng, vc, ts, fb, sw_info, force=False):
+    now_lt = time.localtime()
+    today_str = time.strftime("%Y-%m-%d", now_lt)
+    stamp_file = os.path.join(BASE_DIR, ".morning_digest_date")
+
+    if not force:
+        if now_lt.tm_hour != 8:
+            return
+        if os.path.isfile(stamp_file) and open(stamp_file, "r", encoding="utf-8").read().strip() == today_str:
+            return
+
+    try:
+        up_sec = int(float(open("/proc/uptime").read().split()[0]))
+        days, rem = divmod(up_sec, 86400)
+        hours, rem = divmod(rem, 3600)
+        mins = rem // 60
+        uptime_str = f"{days} дн. {hours} ч. {mins} мин." if days else f"{hours} ч. {mins} мин."
+    except Exception:
+        uptime_str = "N/A"
+
+    try:
+        la = " ".join(open("/proc/loadavg").read().split()[:3])
+    except Exception:
+        la = "N/A"
+
+    try:
+        mem = {l.split()[0].rstrip(":"): int(l.split()[1]) for l in open("/proc/meminfo") if len(l.split()) >= 2}
+        ram_avail = mem.get("MemAvailable", mem.get("MemFree", 0)) // 1024
+        ram_tot = mem.get("MemTotal", 0) // 1024
+        ram_str = f"свободно `{ram_avail} МБ` из `{ram_tot} МБ`"
+    except Exception:
+        ram_str = "N/A"
+
+    def _badge(st):
+        if st in ("OK", "UP"):
+            return f"🟢 {st}"
+        if st == "HEALED":
+            return f"🟡 {st}"
+        if st == "N/A":
+            return "⚪ N/A"
+        return f"🔴 {st}"
+
+    digest_text = "\n".join([
+        f"☀️ **Утренний дайджест роутера ({today_str}):**",
+        f"⏱️ **Аптайм:** `{uptime_str}` | **Load:** `{la}`",
+        f"🌡️ **CPU:** `{get_cpu_temp()}`",
+        f"🧠 **ОЗУ:** {ram_str} | **Swap:** `{sw_info}`",
+        f"💽 **Накопитель:** {get_disk_usage(BASE_DIR)}",
+        "",
+        "🛠️ **Службы:**",
+        f"• ASSISTbot (8096): {_badge('UP')} | Nginx: {_badge(ng)}",
+        f"• VoceChat (3000): {_badge(vc)} | TorrServer (8090): {_badge(ts)}",
+        f"• FileBrowser (8095): {_badge(fb)}",
+        "",
+        f"📊 **Патруль за 24 ч:** {summarize_patrol_24h()}",
+    ])
+
+    import json
+    cfg = json.load(open(os.path.join(BASE_DIR, "config.json"), encoding="utf-8"))
+    vc_url = cfg.get("vocechat_url", "http://127.0.0.1:3000").rstrip("/")
+    vc_key = cfg.get("vocechat_api_key") or cfg.get("bot_api_key") or ""
+    uid = int(cfg.get("owner_uid") or cfg.get("admin_uid") or 1)
+    if vc_key:
+        req = urllib.request.Request(
+            f"{vc_url}/api/bot/send_to_user/{uid}",
+            data=digest_text.encode("utf-8"),
+            headers={"x-api-key": vc_key, "content-type": "text/markdown"},
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=8).read()
+        if not force:
+            open(stamp_file, "w", encoding="utf-8").write(today_str)
+        log_msg("DIGEST: утренний дайджест отправлен в VoceChat")
 
 
 def main():
