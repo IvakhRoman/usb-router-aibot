@@ -41,3 +41,6 @@ sleep 1
 nohup "$BOT_DIR/bot_watchdog.sh" >/dev/null 2>&1 &
 sleep 2
 ps w | grep -v grep | grep -q "router_bot.py" && echo "[OK] ASSISTbot запущен" || echo "[!] Проверьте error_log.txt"
+
+mkdir -p "$BOT_DIR/logs"
+[ -e "$BOT_DIR/patrol.log" ] || ln -s logs/patrol.log "$BOT_DIR/patrol.log"

@@ -26,7 +26,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BOT_PY = os.path.join(BASE_DIR, "router_bot.py")
 LAST_GOOD = os.path.join(BASE_DIR, "backups", "router_bot.py.last_good")
 BOT_LOG = os.path.join(BASE_DIR, "bot.log")
-PATROL_LOG = os.path.join(BASE_DIR, "patrol.log")
+PATROL_LOG = os.path.join(BASE_DIR, "logs", "patrol.log")
 
 
 def log_msg(text):
