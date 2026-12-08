@@ -135,6 +135,13 @@ def check_vocechat_health():
 
 
 def _is_game_mode_active():
+    try:
+        if os.path.isfile("/tmp/game_mode_state.json"):
+            st = json.load(open("/tmp/game_mode_state.json", "r", encoding="utf-8"))
+            if st.get("enabled"):
+                return True
+    except Exception:
+        pass
     for flag in (
         os.path.join(BASE_DIR, ".game_mode"),
         os.path.join(BASE_DIR, "game_mode.flag"),
@@ -150,7 +157,7 @@ def _is_game_mode_active():
             text=True,
             timeout=3,
         )
-        if "DSCP" in out or "0x2e" in out.lower():
+        if "AIBOT_GAME" in out or "DSCP" in out or "0x2e" in out.lower():
             return True
     except Exception:
         pass
@@ -368,7 +375,7 @@ def send_morning_digest(ng, vc, ts, fb, sw_info, force=False):
     def _badge(st):
         if st in ("OK", "UP"):
             return f"🟢 {st}"
-        if st == "HEALED":
+        if st in ("HEALED", "PAUSED(game)"):
             return f"🟡 {st}"
         if st == "N/A":
             return "⚪ N/A"
@@ -389,35 +396,36 @@ def send_morning_digest(ng, vc, ts, fb, sw_info, force=False):
         f"📊 **Патруль за 24 ч:** {summarize_patrol_24h()}",
     ])
 
-    import json
     cfg = json.load(open(os.path.join(BASE_DIR, "config.json"), encoding="utf-8"))
     vc_url = str(cfg.get("vocechat_url") or cfg.get("vc_url") or "http://127.0.0.1:3000").rstrip("/")
     vc_key = ""
-    for k in ("vocechat_api_key", "bot_api_key", "vocechat_token", "bot_token", "vc_token", "vc_api_key", "token"):
+    for k in ("vocechat_bot_key", "vocechat_api_key", "bot_api_key", "vocechat_token", "bot_token", "token"):
         if cfg.get(k):
             vc_key = str(cfg[k]).strip()
             break
     uid = 1
-    for k in ("owner_uid", "admin_uid", "admin_id", "owner_id", "user_id", "target_uid"):
+    for k in ("admin_uid", "owner_uid", "admin_id", "owner_id", "user_id"):
         if cfg.get(k) is not None and str(cfg[k]).isdigit():
             uid = int(cfg[k])
             break
-    if vc_key:
-        try:
-            req = urllib.request.Request(
-                f"{vc_url}/api/bot/send_to_user/{uid}",
-                data=digest_text.encode("utf-8"),
-                headers={"x-api-key": vc_key, "content-type": "text/markdown"},
-                method="POST",
-            )
-            urllib.request.urlopen(req, timeout=8).read()
-            if not force:
-                open(stamp_file, "w", encoding="utf-8").write(today_str)
-            log_msg(f"DIGEST: утренний дайджест отправлен в VoceChat (uid={uid})")
-        except Exception as e:
-            log_msg(f"WARN: ошибка отправки дайджеста в VoceChat: {e}")
-    else:
-        log_msg("WARN: в config.json не найден токен VoceChat для отправки дайджеста")
+
+    if not vc_key:
+        log_msg("WARN: в config.json не найден vocechat_bot_key для отправки дайджеста")
+        return
+
+    try:
+        req = urllib.request.Request(
+            f"{vc_url}/api/bot/send_to_user/{uid}",
+            data=digest_text.encode("utf-8"),
+            headers={"x-api-key": vc_key, "content-type": "text/markdown"},
+            method="POST",
+        )
+        urllib.request.urlopen(req, timeout=8).read()
+        if not force:
+            open(stamp_file, "w", encoding="utf-8").write(today_str)
+        log_msg(f"DIGEST: утренний дайджест отправлен в VoceChat (uid={uid})")
+    except Exception as e:
+        log_msg(f"WARN: ошибка отправки дайджеста в VoceChat: {e}")
 
 
 def main():
