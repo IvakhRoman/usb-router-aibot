@@ -1,4 +1,16 @@
 import os as _os
+
+def _load_skills():
+    try:
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'SKILLS.md')
+        if _os.path.isfile(_p):
+            with open(_p, 'r', encoding='utf-8') as _f:
+                return _f.read().strip()
+    except Exception:
+        pass
+    return ''
+
 _BOT_DIR = _os.path.dirname(_os.path.abspath(__file__))
 _SSD_DIR = _os.path.dirname(_BOT_DIR)
 import datetime, json, os, py_compile, re, shutil, sqlite3, sys, time, urllib.request
@@ -107,7 +119,7 @@ def run_ai(maint, st):
         "Правила: 1) Каждый 'find' должен встречаться в файле РОВНО 1 раз; 2) Не удаляй существующие функции def/class и всегда добавляй import для любых новых функций; 3) Новые крупные функции выноси в new_addon (в каждом файле addons/*.py обязательны TRIGGERS = ['команда'] в нижнем регистре и def handle(text, cfg=None): return 'ответ').\n"
         f"Уже внедрено: {st.get('history', [])[-6:]}\nЛоги patrol:\n{plog}\nЛоги bot:\n{blog}\n=== ФАЙЛ {trel} ===\n{old_code[:28000]}"
     )
-    req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps({"model": mod, "messages": [{"role": "user", "content": prompt}], "temperature": 0.2, "max_tokens": 8192}).encode(), headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    req = urllib.request.Request("https://openrouter.ai/api/v1/chat/completions", data=json.dumps({"model": mod, "messages": (([{"role": "system", "content": _load_skills()}] if _load_skills() else []) + ([{"role": "user", "content": prompt}])), "temperature": 0.2, "max_tokens": 8192}).encode(), headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
         raw = json.loads(urllib.request.urlopen(req, timeout=90).read().decode())["choices"][0]["message"]["content"].strip()
         clean_raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw).strip()

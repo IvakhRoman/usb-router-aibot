@@ -1,4 +1,16 @@
 import os as _os
+
+def _load_skills():
+    try:
+        import os as _os
+        _p = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'SKILLS.md')
+        if _os.path.isfile(_p):
+            with open(_p, 'r', encoding='utf-8') as _f:
+                return _f.read().strip()
+    except Exception:
+        pass
+    return ''
+
 _BOT_DIR = _os.path.dirname(_os.path.abspath(__file__))
 _SSD_DIR = _os.path.dirname(_BOT_DIR)
 import socket; socket.setdefaulttimeout(20)
@@ -189,12 +201,12 @@ def ask_ai(cfg, msgs, *args, **kwargs):
             {
                 "role": "system",
                 "content": (
-                    f"Сегодня {dt} (текущий год — {yr}). Ты кино-ассистент домашнего кинотеатра #КИНОЗАЛ. "
+                    ((f"Сегодня {dt} (текущий год — {yr}). Ты кино-ассистент домашнего кинотеатра #КИНОЗАЛ. "
                     "НИКОГДА не говори про октябрь 2023 года и не утверждай, что у тебя нет информации о фильмах 2024–2026 годов. "
                     "Отвечай ТОЛЬКО на вопросы о фильмах, сериалах, мультфильмах и подборе кино, опираясь на актуальный каталог ниже. "
                     "На любые системные команды, вопросы о роутере, сервере, файлах или посторонние темы не про кино "
                     "отвечай коротким отказом: здесь доступны только поиск, добавление и удаление фильмов."
-                    + cat_block
+                    + cat_block) + ("\n\n" + _load_skills() if _load_skills() else ""))
                 ),
             },
             {"role": "user", "content": user_q},
@@ -1335,7 +1347,7 @@ def process_event(payload):
                     send_chat(cfg, target, uid, f"⚠️ Номер **{num_k}** не найден в списке новинок (доступны 1–{len(idx_d)}). Сначала напишите **новинки фильмов**.")
             return
         if "список фильм" in text.lower() or "фильмы в torrserver" in text.lower(): return send_chat(cfg,target,uid,"\n".join(f"{i}. {x.get('title','')} ({x.get('hash','')})" for i,x in enumerate(ts_api({"action":"list"}),1)) or "Список фильмов в TorrServer пуст.")
-        msgs = [{"role": "system", "content": f"Сегодня {__import__('datetime').datetime.now().strftime('%d.%m.%Y')} (текущий год — {__import__('datetime').datetime.now().year}). Никогда не утверждай, что 2026 год ещё не наступил. " + SYSTEM_PROMPT}, {"role": "user", "content": text}]
+        msgs = [{"role": "system", "content": ((f"Сегодня {__import__('datetime').datetime.now().strftime('%d.%m.%Y')} (текущий год — {__import__('datetime').datetime.now().year}). Никогда не утверждай, что 2026 год ещё не наступил. " + SYSTEM_PROMPT) + ("\n\n" + _load_skills() if _load_skills() else ""))}, {"role": "user", "content": text}]
         reply = ask_ai(cfg, msgs)
         if "<status>" in reply:
             send_chat(cfg, target, uid, get_status())
