@@ -7,7 +7,7 @@
 Подходит для роутеров с настроенным Entware/OpenWrt «с нуля». Скрипт сам определит подключённый USB/SSD, установит зависимости, создаст файл подкачки **Swap** (2–4 ГБ при наличии свободного места на диске с автозапуском в `/jffs/scripts/post-mount`), загрузит чистые бинарники всех служб без личных данных и настроит автозапуск:
     opkg update && opkg install git-http ca-certificates; USB_DIR=$(awk '$2 ~ /^\/(tmp\/)?mnt\// {print $2; exit}' /proc/mounts); [ -z "$USB_DIR" ] && USB_DIR="/opt"; git clone https://github.com/IvakhRoman/usb-router-aibot.git "$USB_DIR/aibot" && sh "$USB_DIR/aibot/setup_full.sh"
 После установки на роутере поднимаются сервисы и модули:
-* **Nginx** — обратный прокси и веб-сервер (Entware)
+* **Nginx** — обратный прокси и веб-сервер (Entware, порт `8088` с поддержкой WebSocket)
 * **VoceChat** — порт `3000` (веб-чат и API для бота)
 * **TorrServer** — порт `8090` (стриминг торрентов для ТВ)
 * **FileBrowser** — порт `8095` (веб-менеджер файлов SSD, начальный вход `admin` / `admin12345`)

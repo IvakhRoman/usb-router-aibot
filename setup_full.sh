@@ -18,7 +18,7 @@ echo "=== Полная установка стека ASSISTbot на $SSD_DIR ($A
 if command -v opkg >/dev/null 2>&1; then
     echo "[1/5] Установка системных пакетов..."
     opkg update
-    for pkg in python3 python3-sqlite3 python3-openssl ca-certificates git git-http curl tar unzip; do
+    for pkg in python3 python3-sqlite3 python3-openssl ca-certificates git git-http curl tar unzip nginx-ssl; do
         opkg install "$pkg" >/dev/null 2>&1 || true
     done
 fi
@@ -128,6 +128,73 @@ if [ -x "$SSD_DIR/filebrowser/filebrowser" ] && [ ! -f "$SSD_DIR/filebrowser/fil
     echo "  + FileBrowser настроен (порт 8095, вход: admin / admin12345)"
 fi
 
+# 3.5. Настройка обратного прокси Nginx (порт 8088, без конфликта с веб-UI роутера на порту 80)
+if command -v nginx >/dev/null 2>&1 || [ -x /opt/sbin/nginx ]; then
+    echo "[+] Настройка обратного прокси Nginx (порт 8088)..."
+    mkdir -p /opt/etc/nginx /opt/var/log/nginx
+    [ -f /opt/etc/nginx/nginx.conf ] && [ ! -f /opt/etc/nginx/nginx.conf.orig ] && cp /opt/etc/nginx/nginx.conf /opt/etc/nginx/nginx.conf.orig
+    cat << 'NGXEOF' > /opt/etc/nginx/nginx.conf
+worker_processes 1;
+
+events {
+    worker_connections 512;
+}
+
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
+    sendfile      on;
+    keepalive_timeout 65;
+    client_max_body_size 0;
+
+    map $http_upgrade $connection_upgrade {
+        default upgrade;
+        ''      close;
+    }
+
+    server {
+        listen 8088;
+        server_name _;
+
+        # VoceChat (основной интерфейс + WebSocket)
+        location / {
+            proxy_pass http://127.0.0.1:3000;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection $connection_upgrade;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_read_timeout 86400s;
+        }
+
+        # TorrServer
+        location /torrserver/ {
+            proxy_pass http://127.0.0.1:8090/;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+
+        # FileBrowser
+        location /files/ {
+            proxy_pass http://127.0.0.1:8095/;
+            proxy_http_version 1.1;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+        }
+    }
+}
+NGXEOF
+    if nginx -t >/dev/null 2>&1; then
+        [ -x /opt/etc/init.d/S80nginx ] && /opt/etc/init.d/S80nginx restart >/dev/null 2>&1 || true
+        echo "  + Nginx настроен и проверен (порт 8088)"
+    else
+        echo "  ! Ошибка конфигурации Nginx, восстановлен исходный nginx.conf"
+        [ -f /opt/etc/nginx/nginx.conf.orig ] && cp /opt/etc/nginx/nginx.conf.orig /opt/etc/nginx/nginx.conf
+    fi
+fi
+
 # 4. Создание общего скрипта запуска и служб /opt/etc/init.d
 echo "[3/5] Настройка автозапуска служб..."
 cat << STARTEOF > "$SSD_DIR/start_stack.sh"
@@ -159,6 +226,7 @@ sleep 2
 
 # 5. Пауза для создания бота в VoceChat и запуск setup.sh
 echo "[4/5] Службы запущены:"
+echo "  - Nginx Proxy: http://IP_роутера:8088 (единый вход с WebSocket)"
 echo "  - VoceChat:    http://IP_роутера:3000"
 echo "  - TorrServer:  http://IP_роутера:8090"
 echo "  - FileBrowser: http://IP_роутера:8095 (логин: admin, пароль: admin12345)"
